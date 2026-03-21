@@ -1,0 +1,116 @@
+version: '3.8'
+
+services:
+  # Persistence Layer
+  mongodb:
+    image: mongo:latest
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+
+  redis:
+    image: redis:alpine
+    ports:
+      - "6379:6379"
+
+  # Microservices
+  auth-service:
+    build: ./services/auth-service
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - MONGO_URI=mongodb://mongodb:27017/e_waste_db
+      - JWT_SECRET=supersecret123
+    depends_on:
+      - mongodb
+
+  device-service:
+    build: ./services/device-service
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      - MONGO_URI=mongodb://mongodb:27017/e_waste_db
+      - JWT_SECRET=supersecret123
+    depends_on:
+      - mongodb
+
+  marketplace-service:
+    build: ./services/marketplace-service
+    ports:
+      - "3008:3008"
+    environment:
+      - PORT=3008
+      - MONGO_URI=mongodb://mongodb:27017/e_waste_db
+      - JWT_SECRET=supersecret123
+    depends_on:
+      - mongodb
+
+  user-rewards-service:
+    build: ./services/user-rewards-service
+    ports:
+      - "3003:3003"
+    environment:
+      - PORT=3003
+      - MONGO_URI=mongodb://mongodb:27017/e_waste_db
+      - JWT_SECRET=supersecret123
+    depends_on:
+      - mongodb
+
+  collector-service:
+    build: ./services/collector-service
+    ports:
+      - "3004:3004"
+    environment:
+      - PORT=3004
+      - MONGO_URI=mongodb://mongodb:27017/e_waste_db
+      - JWT_SECRET=supersecret123
+    depends_on:
+      - mongodb
+
+  ai-valuation-service:
+    build: ./services/ai-valuation-service
+    ports:
+      - "8000:8000"
+    environment:
+      - APP_ENV=development
+
+  repair-recycle-service:
+    build: ./services/repair-recycle-service
+    ports:
+      - "3005:3005"
+    environment:
+      - PORT=3005
+      - MONGO_URI=mongodb://mongodb:27017/e_waste_db
+      - JWT_SECRET=supersecret123
+    depends_on:
+      - mongodb
+
+  gamification-service:
+    build: ./services/gamification-service
+    ports:
+      - "3006:3006"
+    environment:
+      - PORT=3006
+      - REDIS_URL=redis://redis:6379
+      - MONGO_URI=mongodb://mongodb:27017/e_waste_db
+      - JWT_SECRET=supersecret123
+    depends_on:
+      - mongodb
+      - redis
+
+  notification-service:
+    build: ./services/notification-service
+    ports:
+      - "3007:3007"
+    environment:
+      - PORT=3007
+      - MONGO_URI=mongodb://mongodb:27017/e_waste_db
+      - JWT_SECRET=supersecret123
+    depends_on:
+      - mongodb
+
+volumes:
+  mongodb_data:
