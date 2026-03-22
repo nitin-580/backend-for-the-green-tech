@@ -5,6 +5,7 @@ backend/uploads
 backend/.env
 backend/dist
 backend/node_modules
+backend
 
 # Python
 __pycache__/
