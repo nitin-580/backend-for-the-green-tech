@@ -1,11 +1,10 @@
 const Device = require("../models/Device");
 const Repair = require("../models/Repair");
 const CollectorTask = require("../models/CollectorTask");
-const BlockchainEvent = require("../models/BlockchainEvent");
 const createError = require("../utils/createError");
 const serializeDevice = require("../utils/serializeDevice");
 const { evaluateNameMatch, runOcrValidation } = require("../utils/ocrService");
-const { queueBlockchainEvent } = require("../utils/blockchainLogger");
+const { getBlockchainEvents, queueBlockchainEvent } = require("../utils/blockchainLogger");
 
 const rewardByCondition = {
   EXCELLENT: 300,
@@ -215,7 +214,7 @@ const getDeviceReport = async (req, res, next) => {
     }
 
     const latestTask = await CollectorTask.findOne({ deviceId: device._id }).sort({ updatedAt: -1 }).populate("collectorId", "name email role");
-    const events = await BlockchainEvent.find({ deviceId: device._id }).sort({ createdAt: 1 });
+    const events = await getBlockchainEvents({ deviceId: String(device._id), limit: 500 });
 
     device.reportGeneratedAt = new Date();
     await device.save();
@@ -261,9 +260,9 @@ const getDeviceReport = async (req, res, next) => {
         blockchainTimeline: events.map((event) => ({
           eventType: event.eventType,
           status: event.blockchainStatus,
-          externalId: event.externalId,
+          hash: event.entryHash,
           createdAt: event.createdAt,
-          error: event.error
+          previousHash: event.previousHash
         }))
       }
     });

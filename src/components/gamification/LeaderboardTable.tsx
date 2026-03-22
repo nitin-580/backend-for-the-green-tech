@@ -18,7 +18,6 @@ export function LeaderboardTable({ entries }: LeaderboardTableProps) {
             <th>Rank</th>
             <th>User</th>
             <th>Points</th>
-            <th>ReCoins</th>
           </tr>
         </thead>
         <tbody>
@@ -34,7 +33,6 @@ export function LeaderboardTable({ entries }: LeaderboardTableProps) {
                 </div>
               </td>
               <td>{formatNumber(pickNumber(entry.points, entry.score))}</td>
-              <td>{formatNumber(pickNumber(entry.recoins, 0))}</td>
             </tr>
           ))}
         </tbody>

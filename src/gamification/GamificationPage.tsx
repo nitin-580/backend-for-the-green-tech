@@ -64,7 +64,7 @@ export function GamificationPage() {
   return (
     <AppShell
       title="Leaderboard"
-      subtitle="Live ranking by points across all users."
+      subtitle="Live ranking by user points only."
       actions={
         <button className="secondary-button" onClick={() => void loadGamification()} disabled={loading}>
           {loading ? <LoadingSpinner small label="Refreshing leaderboard" /> : null}
@@ -86,7 +86,7 @@ export function GamificationPage() {
         </div>
 
         <section className="table-card">
-          <SectionHeader title="Top Users" description="Ranked by live points." />
+          <SectionHeader title="Top Users" description="Ranked only by points earned by users." />
           {loading ? <PanelState title="Loading leaderboard" description="Fetching ranks and point totals." loading /> : <LeaderboardTable entries={leaderboard} />}
         </section>
       </>

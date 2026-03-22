@@ -4,6 +4,7 @@ const CollectorTask = require("../models/CollectorTask");
 const MarketplaceListing = require("../models/MarketplaceListing");
 const serializeDevice = require("../utils/serializeDevice");
 const { generateAdminReport } = require("../utils/adminReportService");
+const { getBlockchainEvents, getLedgerStatus } = require("../utils/blockchainLogger");
 
 const getAdminDashboard = async (req, res, next) => {
   try {
@@ -149,6 +150,28 @@ const getAdminDashboard = async (req, res, next) => {
   }
 };
 
+const getBlockchainLogs = async (req, res, next) => {
+  try {
+    const deviceId = req.query.deviceId ? String(req.query.deviceId) : "";
+    const limit = req.query.limit ? Number(req.query.limit) : 200;
+    const [ledger, entries] = await Promise.all([
+      getLedgerStatus(),
+      getBlockchainEvents({ deviceId, limit })
+    ]);
+
+    return res.json({
+      success: true,
+      data: {
+        ledger,
+        entries
+      }
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
-  getAdminDashboard
+  getAdminDashboard,
+  getBlockchainLogs
 };

@@ -289,11 +289,16 @@ const verifyCollectorTask = async (req, res, next) => {
     const normalizedCondition = String(inspectionCondition || device.condition || "GOOD").toUpperCase();
     const computedConditionOk =
       typeof isConditionOk === "boolean" ? isConditionOk : !["DAMAGED", "NOT_WORKING"].includes(normalizedCondition);
-    const rewardEligible = outcome === "BUY_FOR_SELF" || outcome === "RECYCLE";
     const grossReward = Number(finalReward) || 0;
     const platformCommission = Number((grossReward * 0.02).toFixed(2));
     const rewardReferenceId = `TASK_${task._id}_${Date.now()}`;
     const impactIncrement = computedConditionOk ? 12 : 6;
+    const finalDeviceStatus = !computedConditionOk || outcome === "RECYCLE"
+      ? "RECYCLED"
+      : outcome === "MARKETPLACE"
+        ? "MARKETPLACE"
+        : "VERIFIED";
+    const rewardEligible = outcome === "BUY_FOR_SELF" || finalDeviceStatus === "RECYCLED";
 
     task.status = "VERIFIED";
     task.outcome = outcome;
@@ -309,10 +314,10 @@ const verifyCollectorTask = async (req, res, next) => {
 
     device.condition = normalizedCondition;
 
-    if (!computedConditionOk || outcome === "RECYCLE") {
+    if (finalDeviceStatus === "RECYCLED") {
       device.status = "RECYCLED";
       device.processingTrack = "RECYCLE";
-    } else if (outcome === "MARKETPLACE") {
+    } else if (finalDeviceStatus === "MARKETPLACE") {
       device.status = "MARKETPLACE";
       device.processingTrack = computedConditionOk ? "REFURBISH_MARKETPLACE" : "PARTS_MARKETPLACE";
     } else {

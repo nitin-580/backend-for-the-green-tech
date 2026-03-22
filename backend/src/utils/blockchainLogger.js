@@ -1,7 +1,54 @@
 const crypto = require("crypto");
-const BlockchainEvent = require("../models/BlockchainEvent");
+const fs = require("fs/promises");
+const path = require("path");
+
+const LEDGER_DIR = path.join(__dirname, "../../logs");
+const LEDGER_FILE = path.join(LEDGER_DIR, "blockchain-ledger.jsonl");
 
 const hashValue = (value) => crypto.createHash("sha256").update(String(value || "")).digest("hex");
+
+const sortObject = (value) => {
+  if (Array.isArray(value)) {
+    return value.map(sortObject);
+  }
+
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    return Object.keys(value)
+      .sort()
+      .reduce((acc, key) => {
+        acc[key] = sortObject(value[key]);
+        return acc;
+      }, {});
+  }
+
+  return value;
+};
+
+const stableStringify = (value) => JSON.stringify(sortObject(value));
+
+const ensureLedgerFile = async () => {
+  await fs.mkdir(LEDGER_DIR, { recursive: true });
+
+  try {
+    await fs.access(LEDGER_FILE);
+  } catch (error) {
+    await fs.writeFile(LEDGER_FILE, "", "utf8");
+  }
+};
+
+const readLedgerLines = async () => {
+  await ensureLedgerFile();
+  const content = await fs.readFile(LEDGER_FILE, "utf8");
+  return content
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+};
+
+const parseLedgerEntries = async () => {
+  const lines = await readLedgerLines();
+  return lines.map((line) => JSON.parse(line));
+};
 
 const getImeiHash = (device) => {
   const lineItems = Array.isArray(device?.ocrData?.line_items) ? device.ocrData.line_items : [];
@@ -23,54 +70,97 @@ const buildPayload = ({ device, actor, extra }) => ({
   ...extra
 });
 
+const appendLedgerEntry = async ({ eventType, device, actor = null, extra = {} }) => {
+  const payload = buildPayload({ device, actor, extra });
+  const entries = await parseLedgerEntries();
+  const previousEntry = entries[entries.length - 1] || null;
+  const createdAt = new Date().toISOString();
+  const record = {
+    index: previousEntry ? previousEntry.index + 1 : 1,
+    previousHash: previousEntry ? previousEntry.entryHash : "GENESIS",
+    entryHash: "",
+    eventType,
+    blockchainStatus: "APPENDED",
+    deviceId: String(device?._id || device?.id || ""),
+    actorId: actor?.id ? String(actor.id) : "",
+    actorRole: actor?.role || "",
+    payload,
+    createdAt
+  };
+
+  record.entryHash = hashValue(stableStringify({
+    index: record.index,
+    previousHash: record.previousHash,
+    eventType: record.eventType,
+    blockchainStatus: record.blockchainStatus,
+    deviceId: record.deviceId,
+    actorId: record.actorId,
+    actorRole: record.actorRole,
+    payload: record.payload,
+    createdAt: record.createdAt
+  }));
+
+  await fs.appendFile(LEDGER_FILE, `${JSON.stringify(record)}\n`, "utf8");
+  return record;
+};
+
+const getBlockchainEvents = async ({ deviceId = "", limit = 200 } = {}) => {
+  const entries = await parseLedgerEntries();
+  const filteredEntries = deviceId
+    ? entries.filter((entry) => entry.deviceId === String(deviceId) || entry.payload?.device_id === String(deviceId))
+    : entries;
+
+  return filteredEntries.slice(-Math.max(Number(limit) || 200, 1));
+};
+
+const getLedgerStatus = async () => {
+  const entries = await parseLedgerEntries();
+  let previousHash = "GENESIS";
+  let isValid = true;
+
+  for (const entry of entries) {
+    const expectedHash = hashValue(stableStringify({
+      index: entry.index,
+      previousHash: entry.previousHash,
+      eventType: entry.eventType,
+      blockchainStatus: entry.blockchainStatus,
+      deviceId: entry.deviceId,
+      actorId: entry.actorId,
+      actorRole: entry.actorRole,
+      payload: entry.payload,
+      createdAt: entry.createdAt
+    }));
+
+    if (entry.previousHash !== previousHash || entry.entryHash !== expectedHash) {
+      isValid = false;
+      break;
+    }
+
+    previousHash = entry.entryHash;
+  }
+
+  return {
+    ledgerFile: LEDGER_FILE,
+    totalEntries: entries.length,
+    latestHash: entries.length ? entries[entries.length - 1].entryHash : "GENESIS",
+    isValid
+  };
+};
+
 const queueBlockchainEvent = ({ eventType, device, actor = null, extra = {} }) => {
   setTimeout(async () => {
-    const baseUrl = process.env.BLOCKCHAIN_API_URL || "https://observations-east-smile-plain.trycloudflare.com/api/v1/events";
-    const endpoint = `${baseUrl.replace(/\/$/, "")}/${eventType}`;
-    const payload = buildPayload({ device, actor, extra });
-
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Actor-Key": process.env.BLOCKCHAIN_ACTOR_KEY || "B123"
-        },
-        body: JSON.stringify(payload)
-      });
-
-      const result = await response.json();
-
-      await BlockchainEvent.create({
-        deviceId: device?._id || null,
-        actorId: actor?.id || null,
-        actorRole: actor?.role || "",
-        eventType,
-        endpoint,
-        blockchainStatus: result.blockchain_status || (response.ok ? "QUEUED" : "FAILED"),
-        externalId: result.id || "",
-        payload,
-        response: result,
-        error: response.ok ? "" : result.message || "Blockchain logging failed"
-      });
+      await appendLedgerEntry({ eventType, device, actor, extra });
     } catch (error) {
-      await BlockchainEvent.create({
-        deviceId: device?._id || null,
-        actorId: actor?.id || null,
-        actorRole: actor?.role || "",
-        eventType,
-        endpoint,
-        blockchainStatus: "FAILED",
-        externalId: "",
-        payload,
-        response: {},
-        error: error.message || "Blockchain logging failed"
-      });
+      console.error("Append-only blockchain log failed", error.message);
     }
   }, 0);
 };
 
 module.exports = {
+  LEDGER_FILE,
+  getBlockchainEvents,
+  getLedgerStatus,
   hashValue,
   queueBlockchainEvent
 };
